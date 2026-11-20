@@ -7205,10 +7205,13 @@ nil)
 		   (t (setq components (cdr components)))))))))))
 ||#
 
-(defun system-relative-pathname (system path)
+(defun system-relative-pathname (system path &key type)
   (let ((system (typecase system
 		  (component system)
 		  (t (find-system system)))))
+    (when (and (eql type :directory) (stringp path)
+	       (not (eql #\/ (elt path (1- (length path))))))
+      (setq path (concatenate 'string path "/")))
     (merge-pathnames path
 		     (component-root-dir system :source))))
 
