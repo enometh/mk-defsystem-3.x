@@ -7431,6 +7431,34 @@ otherwise return a default system name computed from PACKAGE-NAME."
 (defun frob-plist-wrapper (plist)
   `(:file ,@(cdr plist) :language :cffi-wrapper))
 
+(defvar *frob-plist-language-xformers* nil
+  "If the user has defined a language with (mk:define-language :foo) he
+can add `:foo' or `(:foo . :foo)' to this variable, and asd component
+specs of the form `(:foo \"file\" ...)' will be transformed to a
+mk-defsystem component spec of the form `(:file \"file\" ... :language
+:foo)'")
+
+(defun frob-plist-language-xform (sym plist)
+  (assert (eq sym (car plist)))
+  (flet ((ret (lang)
+	   `(:file ,@(cdr plist) :language ,lang)))
+    (dolist (ent *frob-plist-language-xformers*)
+      (etypecase ent
+	(string (when (string-equal sym ent)
+		  (let* (*read-eval* (lang (read-from-string sym)))
+		    (assert (and lang (symbolp lang)))
+		    (return (ret lang)))))
+	(symbol (when (equal sym ent)
+		  (return (ret sym))))
+	#+nil
+	(function (error "not supported")
+		  (let  ((wrapped-plist (funcall ent sym plist)))
+		    (when wrapped-plist (return wrapped-plist))))
+	(cons (destructuring-bind (sym2 . lang2) ent
+		(when (string-equal sym sym2)
+		  (return (ret lang2)))))))))
+
+
 ;; may need to reload this after cffi-grovel is loaded
 (defun clean-components-list (list)
   (let (ret)
@@ -7460,7 +7488,10 @@ otherwise return a default system name computed from PACKAGE-NAME."
 			(setf (car val) :file)
 			(push (frob-plist-path val) ret))
 		       ((member x '(:doc-file :static-file)) nil)
-		       (t (error "FIXME")))))))
+		       (t (or (let ((frobbed-plist (frob-plist-language-xform x val)))
+				(when frobbed-plist
+				  (push frobbed-plist ret)))
+			      (error "FIXME"))))))))
     (nreverse ret)))
 
 #+nil
